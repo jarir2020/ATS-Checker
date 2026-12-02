@@ -9,7 +9,6 @@ function pageHeader(string $title, bool $showBack = false): void { ?>
     <title><?= htmlspecialchars($title) ?> — <?= htmlspecialchars(APP_NAME) ?></title>
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
     <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/ats.css">
-    <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/vault.css">
 </head>
 <body>
 <nav class="navbar">

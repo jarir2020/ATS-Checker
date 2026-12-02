@@ -17,7 +17,7 @@ function postedObject(string $key, int $limit = 1500000): array
 {
     $value = requestString($key, $limit);
     $decoded = json_decode($value, true);
-    if (!is_array($decoded)) throw new InvalidArgumentException('The encrypted request data was not readable. Refresh and try again.');
+    if (!is_array($decoded)) throw new InvalidArgumentException('The request data was not readable. Refresh and try again.');
     return $decoded;
 }
 
@@ -75,7 +75,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'deplo
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
     try {
         $repo = new DraftRepository();
-        if ($_GET['action'] === 'vault_meta') jsonResponse(['ok' => true, 'metadata' => $repo->getVaultMetadata()]);
         if ($_GET['action'] === 'drafts_list') jsonResponse(['ok' => true, 'drafts' => $repo->list()]);
         if ($_GET['action'] === 'draft_get') {
             $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
@@ -83,16 +82,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
             if ($record === null) jsonResponse(['ok' => false, 'error' => 'Draft not found.'], 404);
             jsonResponse(['ok' => true] + $record);
         }
-        if ($_GET['action'] === 'draft_migration_source') {
-            $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
-            $source = $id ? $repo->getMigrationRecord((int)$id) : null;
-            if ($source === null) jsonResponse(['ok' => false, 'error' => 'Legacy draft source is no longer available.'], 404);
-            jsonResponse(['ok' => true, 'legacy' => $source]);
-        }
-        if ($_GET['action'] === 'migration_status') jsonResponse(['ok' => true] + $repo->migrationStatus());
         jsonResponse(['ok' => false, 'error' => 'Unknown request.'], 400);
     } catch (Throwable $error) {
-        jsonResponse(['ok' => false, 'error' => 'Draft storage is unavailable. Check the database settings and, for an existing database, apply the encrypted-draft SQL migration after verifying a backup.'], 503);
+        jsonResponse(['ok' => false, 'error' => 'Draft storage is unavailable. Check the database settings.'], 503);
     }
 }
 
@@ -100,39 +92,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireCsrf();
     $action = $_POST['action'] ?? '';
     try {
-        if ($action === 'vault_initialize') {
-            $metadata = postedObject('metadata', 10000);
-            jsonResponse(['ok' => true] + (new DraftRepository())->initializeVault($metadata));
-        }
-        if ($action === 'vault_update') {
-            $expected = postedObject('expected_metadata', 10000);
-            $replacement = postedObject('metadata', 10000);
-            jsonResponse(['ok' => true, 'metadata' => (new DraftRepository())->replaceVaultMetadata($expected, $replacement)]);
-        }
-        if ($action === 'draft_reserve') {
-            $repo = new DraftRepository();
-            if (!$repo->getVaultMetadata()) jsonResponse(['ok' => false, 'error' => 'Initialize the encrypted vault before saving drafts.'], 409);
-            jsonResponse(['ok' => true, 'id' => $repo->reserve()]);
-        }
-        if ($action === 'draft_save_encrypted' || $action === 'draft_migrate_save') {
-            $repo = new DraftRepository();
-            if (!$repo->getVaultMetadata()) jsonResponse(['ok' => false, 'error' => 'Initialize the encrypted vault before saving drafts.'], 409);
-            $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT);
-            if (!$id || $id < 1) jsonResponse(['ok' => false, 'error' => 'Draft identifier is invalid.'], 422);
-            $payload = postedObject('envelope', 1500000);
-            $name = postedObject('name_envelope', 10000);
-            $repo->saveEncrypted((int)$id, $payload, $name);
-            jsonResponse(['ok' => true, 'id' => (int)$id]);
-        }
-        if ($action === 'draft_purge_plaintext') {
-            if (($_POST['backup_confirmed'] ?? '') !== 'yes') {
-                jsonResponse(['ok' => false, 'error' => 'Confirm that a fresh offline database backup was made and verified.'], 422);
-            }
-            if (requestString('confirmation', 32) !== 'REMOVE PLAINTEXT') {
-                jsonResponse(['ok' => false, 'error' => 'Confirm removal of the legacy plaintext values.'], 422);
-            }
-            $cleared = (new DraftRepository())->clearPlaintextAfterMigration();
-            jsonResponse(['ok' => true, 'cleared' => $cleared]);
+        if ($action === 'save_draft') {
+            $id = (int)($_POST['id'] ?? 0);
+            $savedId = (new DraftRepository())->save($id, requestString('draft_name', 255), postedObject('cv', 1500000));
+            jsonResponse(['ok' => true, 'id' => $savedId]);
         }
         if ($action === 'delete_draft') {
             (new DraftRepository())->delete((int)($_POST['id'] ?? 0));

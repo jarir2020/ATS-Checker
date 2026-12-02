@@ -185,6 +185,35 @@ final class DraftRepository
         return is_array($envelope) ? $envelope : null;
     }
 
+    public function save(int $id, string $draftName, array $cv): int
+    {
+        $name = trim(mb_substr($draftName, 0, 255));
+        if ($name === '') {
+            throw new \InvalidArgumentException('Enter a name for this draft.');
+        }
+        $normalized = CvDocument::normalize($cv);
+        $json = json_encode($normalized, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (!is_string($json) || strlen($json) > 1500000) {
+            throw new \InvalidArgumentException('The draft data is too large or could not be encoded.');
+        }
+        $db = \getDb();
+        if ($id > 0) {
+            $statement = $db->prepare('UPDATE draft_cvs SET draft_name = ?, cv_data = ?, encrypted_payload = NULL, encrypted_name = NULL, encryption_version = NULL, plaintext_cleared = 0, updated_at = NOW() WHERE id = ?');
+            $statement->execute([$name, $json, $id]);
+            if ($statement->rowCount() === 0) {
+                $check = $db->prepare('SELECT id FROM draft_cvs WHERE id = ?');
+                $check->execute([$id]);
+                if (!$check->fetch()) {
+                    throw new \RuntimeException('Draft not found. Refresh the draft list and try again.');
+                }
+            }
+            return $id;
+        }
+        $statement = $db->prepare('INSERT INTO draft_cvs (draft_name, cv_data) VALUES (?, ?)');
+        $statement->execute([$name, $json]);
+        return (int)$db->lastInsertId();
+    }
+
     public function delete(int $id): void
     {
         $statement = \getDb()->prepare('DELETE FROM draft_cvs WHERE id = ?');
