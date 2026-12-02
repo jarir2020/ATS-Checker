@@ -514,7 +514,6 @@
     try{const result=await post('draft_purge_plaintext',{confirmation:'REMOVE PLAINTEXT',backup_confirmed:'yes'});migrationVerified=false;vaultNotice(`${result.cleared} plaintext draft row(s) cleared from the live database.`);await refreshMigrationStatus();await refreshDrafts();}
     catch(error){vaultNotice(error.message,true);}
   });
-  document.querySelector('.nav-logout')?.addEventListener('submit',()=>vault.lock());
   window.addEventListener('pagehide',()=>vault.lock());
   window.addEventListener('pageshow',event=>{if(!event.persisted)return;vault.lock();migrationVerified=false;state=emptyCv();draftId=0;renderEditor();schedulePreview();document.getElementById('cvPreview').srcdoc='';showVaultLocked(false);refreshDrafts();});
   window.addEventListener('message',event=>{

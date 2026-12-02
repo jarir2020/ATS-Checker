@@ -7,7 +7,6 @@ use ATS\Import\CvImporter;
 
 require_once __DIR__ . '/bootstrap.php';
 require_once BASE_PATH . '/includes/security.php';
-require_once BASE_PATH . '/includes/auth.php';
 require_once BASE_PATH . '/includes/db.php';
 header('Cache-Control: private, no-store, max-age=0');
 header('Pragma: no-cache');
@@ -44,37 +43,7 @@ function consumeAiRequest(): void
     $_SESSION['ai_request_times'] = $requests;
 }
 
-// Authentication endpoints remain public so users can sign in and out. All CV,
-// draft, export, import, and AI endpoints are protected below.
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'auth_login') {
-    requireCsrf();
-
-    if (!authIsConfigured()) {
-        $loginError = 'Authentication is not configured. Set APP_PASSWORD_HASH in the server .env file.';
-        http_response_code(503);
-    } elseif (!authLoginAllowed()) {
-        $loginError = 'Too many unsuccessful attempts. Wait 15 minutes before trying again.';
-        http_response_code(429);
-    } elseif (authPasswordMatches(requestString('password', 4096))) {
-        if (authMarkAuthenticated()) {
-            header('Location: ' . BASE_URL . '?page=generator', true, 303);
-            exit;
-        }
-        $loginError = 'A secure session could not be started. Refresh the page and try again.';
-        http_response_code(500);
-    } else {
-        authRecordFailedLogin();
-        $loginError = 'The password was not accepted.';
-        http_response_code(401);
-    }
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'auth_logout') {
-    requireCsrf();
-    authLogout();
-    header('Location: ' . BASE_URL . '?page=login', true, 303);
-    exit;
-}
+// Local mode skips user login; CV, draft, export, import, and AI routes are directly accessible.
 
 // deploy.sh can request migrations through this explicit token-protected route.
 // Ordinary page requests never apply migrations.
@@ -104,7 +73,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'deplo
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
-    requireAuthentication(true);
     try {
         $repo = new DraftRepository();
         if ($_GET['action'] === 'vault_meta') jsonResponse(['ok' => true, 'metadata' => $repo->getVaultMetadata()]);
@@ -128,8 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
     }
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($_POST['action'] ?? '', ['auth_login', 'auth_logout'], true)) {
-    requireAuthentication(true);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireCsrf();
     $action = $_POST['action'] ?? '';
     try {
@@ -230,21 +197,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($_POST['action'] ?? '', [
     }
 }
 
-$page = !empty($loginError) ? 'login' : ($_GET['page'] ?? 'home');
-$pages = ['home' => 'Dashboard', 'generator' => 'Generator', 'checker' => 'Checker', 'converter' => 'Converter', 'login' => 'Sign in'];
-if (!isset($pages[$page])) $page = 'home';
-
+$page = $_GET['page'] ?? 'home';
 if ($page === 'login') {
-    if (authIsAuthenticated()) {
-        header('Location: ' . BASE_URL . '?page=generator', true, 302);
-        exit;
-    }
-    require BASE_PATH . '/includes/layout.php';
-    require BASE_PATH . '/pages/login.php';
+    header('Location: ' . BASE_URL, true, 302);
     exit;
 }
-
-requireAuthentication();
+$pages = ['home' => 'Dashboard', 'generator' => 'Generator', 'checker' => 'Checker', 'converter' => 'Converter'];
+if (!isset($pages[$page])) $page = 'home';
 
 require BASE_PATH . '/includes/layout.php';
 $pageFile = BASE_PATH . '/pages/' . $page . '.php';

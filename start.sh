@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# ATS Checker — start local dev server
+# ATS Checker — start local server
 
 set -e
 
-DIR="$(cd "$(dirname "$0")" && pwd)"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 cd "$DIR"
 
 PORT="${PORT:-8000}"
-HOST="127.0.0.1"
-PHP_BIN="${PHP_BIN:-php}"
+HOST="${HOST:-127.0.0.1}"
+
+if [ -z "${PHP_BIN:-}" ]; then
+    if [ -x "$HOME/.local/bin/php" ]; then
+        PHP_BIN="$HOME/.local/bin/php"
+    else
+        PHP_BIN="php"
+    fi
+fi
 
 if ! command -v "$PHP_BIN" >/dev/null 2>&1; then
     echo "PHP CLI executable not found: $PHP_BIN" >&2
@@ -20,19 +27,17 @@ if ! "$PHP_BIN" -r 'exit(PHP_VERSION_ID >= 70400 ? 0 : 1);'; then
     exit 1
 fi
 
-# Update APP_URL in .env if needed
-if grep -q '^APP_URL=' .env; then
-    sed -i "s|^APP_URL=.*|APP_URL=http://$HOST:$PORT|" .env
-else
-    echo "APP_URL=http://$HOST:$PORT" >> .env
+TARGET_URL="http://$HOST:$PORT"
+if [ -f .env ]; then
+    if grep -q '^APP_URL=' .env; then
+        CURRENT_URL="$(grep -m1 '^APP_URL=' .env | cut -d= -f2-)"
+        if [ "$CURRENT_URL" != "$TARGET_URL" ]; then
+            sed -i "s|^APP_URL=.*|APP_URL=$TARGET_URL|" .env
+        fi
+    else
+        echo "APP_URL=$TARGET_URL" >> .env
+    fi
 fi
 
-echo "ATS Checker — http://$HOST:$PORT"
-"$PHP_BIN" -S "$HOST:$PORT" -t "$DIR" >/dev/null 2>&1 &
-SERVER_PID=$!
-
-echo "Server started (PID $SERVER_PID)"
-echo "Press Ctrl+C to stop"
-
-trap "kill $SERVER_PID 2>/dev/null; echo 'Stopped.'" EXIT
-wait $SERVER_PID
+echo "ATS Checker — $TARGET_URL"
+exec "$PHP_BIN" -d upload_max_filesize=12M -d post_max_size=16M -S "$HOST:$PORT" -t "$DIR"

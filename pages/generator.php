@@ -18,7 +18,7 @@ pageHeader('ATS CV Generator');
 </section>
 <section class="panel vault-panel" id="vaultPanel">
     <div class="panel-heading"><div><h2>Encrypted draft vault</h2><p>New and resaved drafts are encrypted in your browser before storage. Existing drafts stay readable until migrated and plaintext cleanup is confirmed.</p></div><span id="vaultBadge" class="status-dot">Locked</span></div>
-    <p class="vault-explanation">The vault uses a separate, long passphrase that is never sent to PHP. Do not reuse the shared app sign-in password. Everyone with both credentials can access the shared drafts. Database IDs, timestamps, and encrypted record sizes remain visible. A compromised web server can still serve malicious JavaScript while you use the site.</p>
+    <p class="vault-explanation">The vault uses a passphrase that is never sent to PHP. Database IDs, timestamps, and encrypted record sizes remain visible. A compromised web server can still serve malicious JavaScript while you use the site.</p>
     <div id="vaultLocked">
         <form id="vaultPassForm" class="vault-form">
             <label for="vaultPassphrase">Vault passphrase</label><input id="vaultPassphrase" type="password" autocomplete="new-password" minlength="12" required>
